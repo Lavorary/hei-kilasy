@@ -1,5 +1,7 @@
 package hei.school;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -22,38 +24,29 @@ public class ExerciseController {
 
     @GetMapping("/exercises")
     public List<Exercise> listExercises() {
-        return jdbcTemplate.query("SELECT * FROM exercise ORDER BY deadline", (rs, rowNum) -> {
-            Exercise exercise = new Exercise();
-            exercise.setId(rs.getLong("id"));
-            exercise.setTeacherId(rs.getLong("teacher_id"));
-            exercise.setTitle(rs.getString("title"));
-            exercise.setDescription(rs.getString("description"));
-            exercise.setMaxPoints(rs.getDouble("max_points"));
-            exercise.setDeadline(rs.getDate("deadline") == null ? null : rs.getDate("deadline").toLocalDate());
-            int durationMinutes = rs.getInt("duration_minutes");
-            exercise.setDurationMinutes(rs.wasNull() ? null : durationMinutes);
-            return exercise;
-        });
+        return jdbcTemplate.query("SELECT * FROM exercise ORDER BY deadline", (rs, rowNum) -> mapExercise(rs));
     }
 
     @GetMapping("/exercises/{id}")
     public ResponseEntity<?> getExerciseById(@PathVariable long id) {
-        List<Exercise> matchingExercises = jdbcTemplate.query("SELECT * FROM exercise WHERE id = ?", (rs, rowNum) -> {
-            Exercise exercise = new Exercise();
-            exercise.setId(rs.getLong("id"));
-            exercise.setTeacherId(rs.getLong("teacher_id"));
-            exercise.setTitle(rs.getString("title"));
-            exercise.setDescription(rs.getString("description"));
-            exercise.setMaxPoints(rs.getDouble("max_points"));
-            exercise.setDeadline(rs.getDate("deadline") == null ? null : rs.getDate("deadline").toLocalDate());
-            int durationMinutes = rs.getInt("duration_minutes");
-            exercise.setDurationMinutes(rs.wasNull() ? null : durationMinutes);
-            return exercise;
-        }, id);
+        List<Exercise> matchingExercises = jdbcTemplate.query("SELECT * FROM exercise WHERE id = ?", (rs, rowNum) -> mapExercise(rs), id);
         if (matchingExercises.isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("error", "Exercice introuvable"));
         }
         return ResponseEntity.ok(matchingExercises.get(0));
+    }
+
+    private Exercise mapExercise(ResultSet rs) throws SQLException {
+        Exercise exercise = new Exercise();
+        exercise.setId(rs.getLong("id"));
+        exercise.setTeacherId(rs.getLong("teacher_id"));
+        exercise.setTitle(rs.getString("title"));
+        exercise.setDescription(rs.getString("description"));
+        exercise.setMaxPoints(rs.getDouble("max_points"));
+        exercise.setDeadline(rs.getDate("deadline") == null ? null : rs.getDate("deadline").toLocalDate());
+        int durationMinutes = rs.getInt("duration_minutes");
+        exercise.setDurationMinutes(rs.wasNull() ? null : durationMinutes);
+        return exercise;
     }
 
     @PostMapping("/exercises")

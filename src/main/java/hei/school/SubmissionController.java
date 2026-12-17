@@ -99,8 +99,8 @@ public class SubmissionController {
             return ResponseEntity.status(404).body(Map.of("error", "Soumission introuvable"));
         }
         Map<String, Object> row = rows.get(0);
-        LocalDate deadline = row.get("deadline") == null ? null : ((java.sql.Date) row.get("deadline")).toLocalDate();
-        LocalDateTime submittedAt = ((Timestamp) row.get("submitted_at")).toLocalDateTime();
+        LocalDate deadline = toLocalDate(row.get("deadline"));
+        LocalDateTime submittedAt = toLocalDateTime(row.get("submitted_at"));
 
         Map<String, Object> result = new HashMap<>();
         result.put("id", row.get("id"));
@@ -109,16 +109,12 @@ public class SubmissionController {
         result.put("content", row.get("content"));
         result.put("repoUrl", row.get("repo_url"));
         result.put("submittedAt", submittedAt);
-        result.put("late", deadline != null && submittedAt.toLocalDate().isAfter(deadline));
+        result.put("late", isLateSubmission(deadline, submittedAt));
         if (row.get("raw_points") != null) {
-            double raw = ((BigDecimal) row.get("raw_points")).doubleValue();
-            double max = ((BigDecimal) row.get("max_points")).doubleValue();
-            result.put("rawPoints", raw);
-            long minutesLate = deadline == null ? 0
-                    : java.time.Duration.between(deadline.plusDays(1).atStartOfDay(), submittedAt).toMinutes();
-            long daysLate = minutesLate <= 0 ? 0 : (minutesLate + 1439) / 1440;
-            double penalty = Math.min(daysLate * 0.10, 0.50);
-            result.put("grade", Math.round(raw / max * 20 * (1 - penalty) * 10) / 10.0);
+            double rawPoints = ((BigDecimal) row.get("raw_points")).doubleValue();
+            double maxPoints = ((BigDecimal) row.get("max_points")).doubleValue();
+            result.put("rawPoints", rawPoints);
+            result.put("grade", computeGrade(rawPoints, maxPoints, deadline, submittedAt));
             result.put("feedback", row.get("feedback"));
         }
         return ResponseEntity.ok(result);
@@ -141,54 +137,71 @@ public class SubmissionController {
             return ResponseEntity.status(404).body(Map.of("error", "Soumission introuvable"));
         }
         Map<String, Object> row = rows.get(0);
-        double max = ((BigDecimal) row.get("max_points")).doubleValue();
-        if (points < 0 || points > max) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Les points doivent être entre 0 et " + max));
+        double maxPoints = ((BigDecimal) row.get("max_points")).doubleValue();
+        if (points < 0 || points > maxPoints) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Les points doivent être entre 0 et " + maxPoints));
         }
 
         jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
                 points, feedback, id);
 
-        LocalDate deadline = row.get("deadline") == null ? null : ((java.sql.Date) row.get("deadline")).toLocalDate();
-        LocalDateTime submittedAt = ((Timestamp) row.get("submitted_at")).toLocalDateTime();
-        boolean late = deadline != null && submittedAt.toLocalDate().isAfter(deadline);
+        LocalDate deadline = toLocalDate(row.get("deadline"));
+        LocalDateTime submittedAt = toLocalDateTime(row.get("submitted_at"));
+        boolean late = isLateSubmission(deadline, submittedAt);
+        double grade = computeGrade(points, maxPoints, deadline, submittedAt);
 
-        // grade out of 20, minus 10% per started day of delay (max 50%)
+        notifyByEmail((String) row.get("full_name"), (String) row.get("email"), (String) row.get("title"), grade, feedback);
+        notifyBySms((String) row.get("phone"), (String) row.get("title"), grade);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("id", id);
+        result.put("rawPoints", points);
+        result.put("maxPoints", maxPoints);
+        result.put("grade", grade);
+        result.put("late", late);
+        result.put("feedback", feedback);
+        return ResponseEntity.ok(result);
+    }
+
+    private LocalDate toLocalDate(Object value) {
+        return value == null ? null : ((java.sql.Date) value).toLocalDate();
+    }
+
+    private LocalDateTime toLocalDateTime(Object value) {
+        return ((Timestamp) value).toLocalDateTime();
+    }
+
+    private boolean isLateSubmission(LocalDate deadline, LocalDateTime submittedAt) {
+        return deadline != null && submittedAt.toLocalDate().isAfter(deadline);
+    }
+
+    private double computeGrade(double rawPoints, double maxPoints, LocalDate deadline, LocalDateTime submittedAt) {
         long minutesLate = deadline == null ? 0
                 : java.time.Duration.between(deadline.plusDays(1).atStartOfDay(), submittedAt).toMinutes();
         long daysLate = minutesLate <= 0 ? 0 : (minutesLate + 1439) / 1440;
         double penalty = Math.min(daysLate * 0.10, 0.50);
-        double grade = Math.round(points / max * 20 * (1 - penalty) * 10) / 10.0;
+        return Math.round(rawPoints / maxPoints * 20 * (1 - penalty) * 10) / 10.0;
+    }
 
-        // notify the student by email
-        String fullName = (String) row.get("full_name");
+    private void notifyByEmail(String fullName, String email, String exerciseTitle, double grade, String feedback) {
         String firstName = fullName.split(" ")[0];
-        String title = (String) row.get("title");
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom("notes@kilasy.test");
-        message.setTo((String) row.get("email"));
-        message.setSubject("Kilasy : nouvelle note pour " + title);
+        message.setTo(email);
+        message.setSubject("Kilasy : nouvelle note pour " + exerciseTitle);
         String text = "Bonjour " + firstName + ",\n\n"
-                + "Ta note pour « " + title + " » est disponible : " + grade + "/20.\n";
+                + "Ta note pour « " + exerciseTitle + " » est disponible : " + grade + "/20.\n";
         if (feedback != null && !feedback.isBlank()) {
             text += "\nCommentaire de l'enseignant : " + feedback + "\n";
         }
         text += "\nL'équipe Kilasy";
         message.setText(text);
         mailSender.send(message);
-        System.out.println("Email de note envoyé à " + row.get("email"));
+        System.out.println("Email de note envoyé à " + email);
+    }
 
-        // notify the student by SMS (simulated: the provider is not chosen yet)
-        System.out.println("[SMS] " + row.get("phone") + " : Votre note pour « " + title
+    private void notifyBySms(String phone, String exerciseTitle, double grade) {
+        System.out.println("[SMS] " + phone + " : Votre note pour « " + exerciseTitle
                 + " » est disponible : " + String.valueOf(grade).replace('.', ',') + "/20.");
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("id", id);
-        result.put("rawPoints", points);
-        result.put("maxPoints", max);
-        result.put("grade", grade);
-        result.put("late", late);
-        result.put("feedback", feedback);
-        return ResponseEntity.ok(result);
     }
 }

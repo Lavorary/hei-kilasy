@@ -1,4 +1,4 @@
-package hei.school;
+package hei.school.exercise;
 
 import java.time.LocalDate;
 

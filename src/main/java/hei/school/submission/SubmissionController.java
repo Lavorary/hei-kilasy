@@ -1,4 +1,4 @@
-package hei.school;
+package hei.school.submission;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;

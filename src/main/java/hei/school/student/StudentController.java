@@ -1,4 +1,6 @@
-package hei.school;
+package hei.school.student;
+
+import hei.school.grade.GradeReport;
 
 import java.util.List;
 import java.util.Map;

@@ -2,6 +2,7 @@ package hei.school;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -28,6 +29,8 @@ public class SubmissionController {
 
     @Autowired
     private JavaMailSender mailSender;
+
+    private Clock clock = Clock.systemDefaultZone();
 
     @PostMapping("/exercises/{id}/submissions")
     public ResponseEntity<?> submitExercise(@PathVariable long id, @RequestBody Map<String, Object> body) {
@@ -61,7 +64,7 @@ public class SubmissionController {
         LocalDate deadline = exercises.get(0).get("deadline") == null ? null
                 : ((java.sql.Date) exercises.get(0).get("deadline")).toLocalDate();
         Integer duration = (Integer) exercises.get(0).get("duration_minutes");
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         if (duration != null) {
             List<Map<String, Object>> starts = jdbcTemplate.queryForList(
                     "SELECT started_at FROM exercise_start WHERE exercise_id = ? AND student_id = ?", id, studentId);
@@ -142,16 +145,15 @@ public class SubmissionController {
             return ResponseEntity.badRequest().body(Map.of("error", "Les points doivent être entre 0 et " + maxPoints));
         }
 
-        jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
-                points, feedback, id);
+        persistGrade(id, points, feedback);
 
         LocalDate deadline = toLocalDate(row.get("deadline"));
         LocalDateTime submittedAt = toLocalDateTime(row.get("submitted_at"));
         boolean late = isLateSubmission(deadline, submittedAt);
         double grade = computeGrade(points, maxPoints, deadline, submittedAt);
 
-        notifyByEmail((String) row.get("full_name"), (String) row.get("email"), (String) row.get("title"), grade, feedback);
-        notifyBySms((String) row.get("phone"), (String) row.get("title"), grade);
+        sendGradeEmail((String) row.get("full_name"), (String) row.get("email"), (String) row.get("title"), grade, feedback);
+        logSmsNotification((String) row.get("phone"), (String) row.get("title"), grade);
 
         Map<String, Object> result = new HashMap<>();
         result.put("id", id);
@@ -183,7 +185,12 @@ public class SubmissionController {
         return Math.round(rawPoints / maxPoints * 20 * (1 - penalty) * 10) / 10.0;
     }
 
-    private void notifyByEmail(String fullName, String email, String exerciseTitle, double grade, String feedback) {
+    private void persistGrade(long submissionId, double points, String feedback) {
+        jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
+                points, feedback, submissionId);
+    }
+
+    private void sendGradeEmail(String fullName, String email, String exerciseTitle, double grade, String feedback) {
         String firstName = fullName.split(" ")[0];
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom("notes@kilasy.test");
@@ -200,7 +207,7 @@ public class SubmissionController {
         System.out.println("Email de note envoyé à " + email);
     }
 
-    private void notifyBySms(String phone, String exerciseTitle, double grade) {
+    private void logSmsNotification(String phone, String exerciseTitle, double grade) {
         System.out.println("[SMS] " + phone + " : Votre note pour « " + exerciseTitle
                 + " » est disponible : " + String.valueOf(grade).replace('.', ',') + "/20.");
     }

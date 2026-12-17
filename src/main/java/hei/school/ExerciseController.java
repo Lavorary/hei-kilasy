@@ -2,7 +2,9 @@ package hei.school;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,8 @@ public class ExerciseController {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    private Clock clock = Clock.systemDefaultZone();
 
     @GetMapping("/exercises")
     public List<Exercise> listExercises() {
@@ -65,7 +69,7 @@ public class ExerciseController {
             } catch (Exception ex) {
                 return ResponseEntity.badRequest().body(Map.of("error", "L'échéance doit être au format AAAA-MM-JJ"));
             }
-            if (deadline.isBefore(LocalDate.now())) {
+            if (deadline.isBefore(LocalDate.now(clock))) {
                 return ResponseEntity.badRequest().body(Map.of("error", "L'échéance doit être dans le futur"));
             }
         }
@@ -127,7 +131,7 @@ public class ExerciseController {
         java.time.LocalDateTime startedAt;
         int responseStatus;
         if (existingStarts.isEmpty()) {
-            startedAt = java.time.LocalDateTime.now();
+            startedAt = java.time.LocalDateTime.now(clock);
             jdbcTemplate.update("INSERT INTO exercise_start (exercise_id, student_id, started_at) VALUES (?, ?, ?)",
                     id, studentId, java.sql.Timestamp.valueOf(startedAt));
             responseStatus = 201;

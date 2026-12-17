@@ -67,7 +67,7 @@ public class ExerciseController {
         if (body.get("deadline") != null) {
             try {
                 deadline = LocalDate.parse((String) body.get("deadline"));
-            } catch (Exception ex) {
+            } catch (RuntimeException ex) {
                 return ResponseEntity.badRequest().body(Map.of("error", "L'échéance doit être au format AAAA-MM-JJ"));
             }
             if (deadline.isBefore(LocalDate.now(clock))) {

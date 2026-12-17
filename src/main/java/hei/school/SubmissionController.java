@@ -30,7 +30,7 @@ public class SubmissionController {
     private JavaMailSender mailSender;
 
     @PostMapping("/exercises/{id}/submissions")
-    public ResponseEntity<?> submit(@PathVariable long id, @RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> submitExercise(@PathVariable long id, @RequestBody Map<String, Object> body) {
         if (body.get("studentId") == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "studentId est obligatoire"));
         }
@@ -91,7 +91,7 @@ public class SubmissionController {
     }
 
     @GetMapping("/submissions/{id}")
-    public ResponseEntity<?> get(@PathVariable long id) {
+    public ResponseEntity<?> getSubmissionById(@PathVariable long id) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT s.*, e.title, e.deadline, e.max_points FROM submission s JOIN exercise e ON e.id = s.exercise_id WHERE s.id = ?",
                 id);
@@ -125,7 +125,7 @@ public class SubmissionController {
     }
 
     @PutMapping("/submissions/{id}/grade")
-    public ResponseEntity<?> grade(@PathVariable long id, @RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> gradeSubmission(@PathVariable long id, @RequestBody Map<String, Object> body) {
         if (body.get("points") == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "points est obligatoire"));
         }

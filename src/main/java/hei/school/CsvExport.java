@@ -20,7 +20,7 @@ public class CsvExport {
     private JdbcTemplate jdbcTemplate;
 
     @GetMapping("/exports/grades.csv")
-    public ResponseEntity<String> export() {
+    public ResponseEntity<String> exportGradesCsv() {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT st.reference, st.full_name, st.email, st.cohort, e.title, e.deadline, s.submitted_at, s.raw_points, e.max_points, "
                         + "(s.submitted_at::date > e.deadline) AS late "

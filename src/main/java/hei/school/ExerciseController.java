@@ -21,43 +21,43 @@ public class ExerciseController {
     private JdbcTemplate jdbcTemplate;
 
     @GetMapping("/exercises")
-    public List<Exercise> list() {
-        return jdbcTemplate.query("SELECT * FROM exercise ORDER BY deadline", (rs, i) -> {
-            Exercise e = new Exercise();
-            e.setId(rs.getLong("id"));
-            e.setTeacherId(rs.getLong("teacher_id"));
-            e.setTitle(rs.getString("title"));
-            e.setDescription(rs.getString("description"));
-            e.setMaxPoints(rs.getDouble("max_points"));
-            e.setDeadline(rs.getDate("deadline") == null ? null : rs.getDate("deadline").toLocalDate());
-            int duration = rs.getInt("duration_minutes");
-            e.setDurationMinutes(rs.wasNull() ? null : duration);
-            return e;
+    public List<Exercise> listExercises() {
+        return jdbcTemplate.query("SELECT * FROM exercise ORDER BY deadline", (rs, rowNum) -> {
+            Exercise exercise = new Exercise();
+            exercise.setId(rs.getLong("id"));
+            exercise.setTeacherId(rs.getLong("teacher_id"));
+            exercise.setTitle(rs.getString("title"));
+            exercise.setDescription(rs.getString("description"));
+            exercise.setMaxPoints(rs.getDouble("max_points"));
+            exercise.setDeadline(rs.getDate("deadline") == null ? null : rs.getDate("deadline").toLocalDate());
+            int durationMinutes = rs.getInt("duration_minutes");
+            exercise.setDurationMinutes(rs.wasNull() ? null : durationMinutes);
+            return exercise;
         });
     }
 
     @GetMapping("/exercises/{id}")
-    public ResponseEntity<?> get(@PathVariable long id) {
-        List<Exercise> found = jdbcTemplate.query("SELECT * FROM exercise WHERE id = ?", (rs, i) -> {
-            Exercise e = new Exercise();
-            e.setId(rs.getLong("id"));
-            e.setTeacherId(rs.getLong("teacher_id"));
-            e.setTitle(rs.getString("title"));
-            e.setDescription(rs.getString("description"));
-            e.setMaxPoints(rs.getDouble("max_points"));
-            e.setDeadline(rs.getDate("deadline") == null ? null : rs.getDate("deadline").toLocalDate());
-            int duration = rs.getInt("duration_minutes");
-            e.setDurationMinutes(rs.wasNull() ? null : duration);
-            return e;
+    public ResponseEntity<?> getExerciseById(@PathVariable long id) {
+        List<Exercise> matchingExercises = jdbcTemplate.query("SELECT * FROM exercise WHERE id = ?", (rs, rowNum) -> {
+            Exercise exercise = new Exercise();
+            exercise.setId(rs.getLong("id"));
+            exercise.setTeacherId(rs.getLong("teacher_id"));
+            exercise.setTitle(rs.getString("title"));
+            exercise.setDescription(rs.getString("description"));
+            exercise.setMaxPoints(rs.getDouble("max_points"));
+            exercise.setDeadline(rs.getDate("deadline") == null ? null : rs.getDate("deadline").toLocalDate());
+            int durationMinutes = rs.getInt("duration_minutes");
+            exercise.setDurationMinutes(rs.wasNull() ? null : durationMinutes);
+            return exercise;
         }, id);
-        if (found.isEmpty()) {
+        if (matchingExercises.isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("error", "Exercice introuvable"));
         }
-        return ResponseEntity.ok(found.get(0));
+        return ResponseEntity.ok(matchingExercises.get(0));
     }
 
     @PostMapping("/exercises")
-    public ResponseEntity<?> create(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> createExercise(@RequestBody Map<String, Object> body) {
         String title = (String) body.get("title");
         if (title == null || title.trim().isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Le titre est obligatoire"));
@@ -100,20 +100,20 @@ public class ExerciseController {
                 "INSERT INTO exercise (teacher_id, title, description, max_points, deadline, duration_minutes) VALUES (?, ?, ?, ?, ?, ?)",
                 teacherId, title, body.get("description"), maxPoints,
                 deadline == null ? null : java.sql.Date.valueOf(deadline), durationMinutes);
-        Long id = jdbcTemplate.queryForObject("SELECT max(id) FROM exercise", Long.class);
+        Long createdExerciseId = jdbcTemplate.queryForObject("SELECT max(id) FROM exercise", Long.class);
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("id", id);
-        result.put("title", title);
-        result.put("maxPoints", maxPoints);
-        result.put("deadline", deadline);
-        result.put("durationMinutes", durationMinutes);
-        System.out.println("Nouvel exercice créé : " + title + " (id " + id + ")");
-        return ResponseEntity.status(201).body(result);
+        Map<String, Object> responseBody = new HashMap<>();
+        responseBody.put("id", createdExerciseId);
+        responseBody.put("title", title);
+        responseBody.put("maxPoints", maxPoints);
+        responseBody.put("deadline", deadline);
+        responseBody.put("durationMinutes", durationMinutes);
+        System.out.println("Nouvel exercice créé : " + title + " (id " + createdExerciseId + ")");
+        return ResponseEntity.status(201).body(responseBody);
     }
 
     @PostMapping("/exercises/{id}/start")
-    public ResponseEntity<?> start(@PathVariable long id, @RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> startExercise(@PathVariable long id, @RequestBody Map<String, Object> body) {
         if (body.get("studentId") == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "studentId est obligatoire"));
         }
@@ -122,32 +122,32 @@ public class ExerciseController {
         if (exercises.isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("error", "Exercice introuvable"));
         }
-        Integer duration = (Integer) exercises.get(0).get("duration_minutes");
-        if (duration == null) {
+        Integer durationMinutes = (Integer) exercises.get(0).get("duration_minutes");
+        if (durationMinutes == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "Cet exercice n'est pas minuté"));
         }
         if (jdbcTemplate.queryForList("SELECT * FROM student WHERE id = ?", studentId).isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("error", "Étudiant introuvable"));
         }
-        List<Map<String, Object>> started = jdbcTemplate.queryForList(
+        List<Map<String, Object>> existingStarts = jdbcTemplate.queryForList(
                 "SELECT started_at FROM exercise_start WHERE exercise_id = ? AND student_id = ?", id, studentId);
         java.time.LocalDateTime startedAt;
-        int status;
-        if (started.isEmpty()) {
+        int responseStatus;
+        if (existingStarts.isEmpty()) {
             startedAt = java.time.LocalDateTime.now();
             jdbcTemplate.update("INSERT INTO exercise_start (exercise_id, student_id, started_at) VALUES (?, ?, ?)",
                     id, studentId, java.sql.Timestamp.valueOf(startedAt));
-            status = 201;
+            responseStatus = 201;
         } else {
-            startedAt = ((java.sql.Timestamp) started.get(0).get("started_at")).toLocalDateTime();
-            status = 200;
+            startedAt = ((java.sql.Timestamp) existingStarts.get(0).get("started_at")).toLocalDateTime();
+            responseStatus = 200;
         }
-        Map<String, Object> result = new HashMap<>();
-        result.put("exerciseId", id);
-        result.put("studentId", studentId);
-        result.put("startedAt", startedAt);
-        result.put("durationMinutes", duration);
-        result.put("endsAt", startedAt.plusMinutes(duration));
-        return ResponseEntity.status(status).body(result);
+        Map<String, Object> responseBody = new HashMap<>();
+        responseBody.put("exerciseId", id);
+        responseBody.put("studentId", studentId);
+        responseBody.put("startedAt", startedAt);
+        responseBody.put("durationMinutes", durationMinutes);
+        responseBody.put("endsAt", startedAt.plusMinutes(durationMinutes));
+        return ResponseEntity.status(responseStatus).body(responseBody);
     }
 }

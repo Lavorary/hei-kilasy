@@ -20,12 +20,12 @@ public class StudentController {
     private GradeReport gradeReport;
 
     @GetMapping("/students")
-    public List<Map<String, Object>> list() {
+    public List<Map<String, Object>> listStudents() {
         return jdbcTemplate.queryForList("SELECT id, reference, full_name, email, phone, cohort FROM student ORDER BY full_name");
     }
 
     @GetMapping("/students/{id}/transcript")
-    public ResponseEntity<?> transcript(@PathVariable long id) {
+    public ResponseEntity<?> getTranscript(@PathVariable long id) {
         Map<String, Object> report = gradeReport.build(id);
         if (report == null) {
             return ResponseEntity.status(404).body(Map.of("error", "Étudiant introuvable"));

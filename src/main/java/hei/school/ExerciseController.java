@@ -41,16 +41,17 @@ public class ExerciseController {
     }
 
     private Exercise mapExercise(ResultSet rs) throws SQLException {
-        Exercise exercise = new Exercise();
-        exercise.setId(rs.getLong("id"));
-        exercise.setTeacherId(rs.getLong("teacher_id"));
-        exercise.setTitle(rs.getString("title"));
-        exercise.setDescription(rs.getString("description"));
-        exercise.setMaxPoints(rs.getDouble("max_points"));
-        exercise.setDeadline(rs.getDate("deadline") == null ? null : rs.getDate("deadline").toLocalDate());
         int durationMinutes = rs.getInt("duration_minutes");
-        exercise.setDurationMinutes(rs.wasNull() ? null : durationMinutes);
-        return exercise;
+        Integer nullableDurationMinutes = rs.wasNull() ? null : durationMinutes;
+        LocalDate deadline = rs.getDate("deadline") == null ? null : rs.getDate("deadline").toLocalDate();
+        return new Exercise(
+                rs.getLong("id"),
+                rs.getLong("teacher_id"),
+                rs.getString("title"),
+                rs.getString("description"),
+                rs.getDouble("max_points"),
+                deadline,
+                nullableDurationMinutes);
     }
 
     @PostMapping("/exercises")
